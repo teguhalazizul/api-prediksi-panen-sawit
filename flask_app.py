@@ -3,9 +3,9 @@ API Prediksi Panen Sawit (Flask) - untuk PythonAnywhere.
 
 Endpoint:
   GET /                                   status & info model
-  GET /curah-hujan?tanggal=YYYY-MM-DD     isi otomatis form (curah hujan & status pupuk)
+  GET /curah-hujan?tanggal=YYYY-MM-DD     isi otomatis form (curah hujan, rata-rata panen 12 bulan, musim puncak)
   GET /prediksi?tanggal=YYYY-MM-DD        prediksi panen per sesi & total bulan
-      parameter opsional: curah_hujan, hujan_lag3 (mm, 0-2000), frekuensi_pupuk (0/1)
+      parameter opsional: curah_hujan (mm, 0-2000), rata_panen_12bln (kg, 0-20000), musim_puncak (0/1)
 """
 from datetime import date
 
@@ -65,8 +65,8 @@ def prediksi():
     return jsonify(P.prediksi(
         _tanggal(),
         curah_hujan=_angka("curah_hujan", 0, 2000),
-        hujan_lag3=_angka("hujan_lag3", 0, 2000),
-        frekuensi_pupuk=_angka("frekuensi_pupuk", 0, 1, int),
+        rata_panen_12bln=_angka("rata_panen_12bln", 0, 20000),
+        musim_puncak=_angka("musim_puncak", 0, 1, int),
     ))
 
 

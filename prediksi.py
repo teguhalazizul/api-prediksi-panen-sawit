@@ -2,12 +2,12 @@
 Logika prediksi hasil panen kelapa sawit.
 Proyek Akhir: Teguh Al Azizul (2355301197) - Politeknik Caltex Riau
 
-Memuat model .pkl hasil notebook PA_TEGUH_PREDIKSI_PANEN_PARWOTO.ipynb:
+Memuat model .pkl hasil notebook PA_TEGUH_PREDIKSI_PANEN_PARWOTO.ipynb (data 2018-2026):
 - model_prediksi_panen.pkl : Multiple Linear Regression (target: total panen per bulan)
+    fitur: rata_panen_12bln, curah_hujan, musim_puncak
 - model_curah_hujan.pkl    : klimatologi curah hujan bulanan (CHIRPS, Petapahan Jaya)
-- model_metadata.pkl       : fitur, metrik, curah hujan aktual & prakiraan, jadwal pupuk
+- model_metadata.pkl       : fitur, metrik, curah hujan aktual & prakiraan, riwayat panen bulanan
 """
-import math
 import pickle
 from datetime import date
 from pathlib import Path
@@ -29,23 +29,33 @@ META = _muat("model_metadata.pkl")
 FITUR = list(META["fitur_input"])
 SESI_PER_BULAN = int(META["sesi_per_bulan"])
 MAE_PER_SESI = float(META["mae_per_sesi_kg"])
-BULAN_PUPUK = set(META["bulan_pupuk"])
+BULAN_PUNCAK = set(META["bulan_puncak"])
 HUJAN_AKTUAL = META["curah_hujan_aktual"]          # {"YYYY-MM": mm}
 HUJAN_PRAKIRAAN = META["prakiraan_curah_hujan"]    # {"YYYY-MM": mm}
+RIWAYAT = META["riwayat_panen_bulanan"]            # {"YYYY-MM": total kg}
 
 
-def _geser_bulan(tahun, bulan, n):
-    idx = tahun * 12 + (bulan - 1) + n
-    return idx // 12, idx % 12 + 1
+def _kunci(tahun, bulan):
+    return f"{tahun:04d}-{bulan:02d}"
 
 
 def _curah_hujan_bulan(tahun, bulan):
-    key = f"{tahun:04d}-{bulan:02d}"
+    key = _kunci(tahun, bulan)
     if key in HUJAN_AKTUAL:
         return float(HUJAN_AKTUAL[key]), "CHIRPS aktual"
     if key in HUJAN_PRAKIRAAN:
         return float(HUJAN_PRAKIRAAN[key]), f"prediksi {META['model_curah_hujan']['metode']}"
     return float(MODEL_HUJAN[bulan]), "rata-rata historis"
+
+
+def _rata_panen_12bln(tahun, bulan):
+    """Rata-rata total panen bulanan pada 12 bulan tercatat terakhir sebelum bulan panen."""
+    batas = _kunci(tahun, bulan)
+    sebelum = sorted(k for k in RIWAYAT if k < batas)[-12:]
+    if not sebelum:
+        sebelum = sorted(RIWAYAT)[:12]
+    nilai = sum(RIWAYAT[k] for k in sebelum) / len(sebelum)
+    return nilai, f"{sebelum[0]} s/d {sebelum[-1]}"
 
 
 def status():
@@ -56,49 +66,38 @@ def status():
         "algoritma": "Multiple Linear Regression",
         "fitur": FITUR,
         "cara_pakai": META["cara_pakai"],
-        "evaluasi_bulanan": {"MAE_uji_kg": m["MAE_uji"], "R2_uji": m["R2_uji"]},
+        "evaluasi_bulanan": {"MAE_uji_kg": m["MAE"], "R2_uji": m["R2"], "MAPE_uji_persen": m["MAPE"]},
         "mae_per_sesi_kg": MAE_PER_SESI,
         "curah_hujan_aktual_sampai": META["model_curah_hujan"]["data_aktual_sampai"],
+        "riwayat_panen_sampai": max(RIWAYAT),
         "tanggal_training": META["tanggal_training"],
     }
 
 
 def isi_form(tgl: date):
-    """Nilai bawaan form: curah hujan bulan panen, 3 bulan sebelumnya, dan status pupuk."""
+    """Nilai bawaan form: curah hujan bulan panen, rata-rata panen 12 bulan terakhir, musim puncak."""
     ch, sumber = _curah_hujan_bulan(tgl.year, tgl.month)
-    th3, bl3 = _geser_bulan(tgl.year, tgl.month, -3)
-    lag3, sumber_lag3 = _curah_hujan_bulan(th3, bl3)
+    r12, rentang = _rata_panen_12bln(tgl.year, tgl.month)
     return {
         "tanggal": tgl.isoformat(),
         "curah_hujan": round(ch, 1),
         "sumber_curah_hujan": sumber,
-        "hujan_lag3": round(lag3, 1),
-        "bulan_hujan_lag3": f"{th3:04d}-{bl3:02d}",
-        "sumber_hujan_lag3": sumber_lag3,
-        "frekuensi_pupuk": int(tgl.month in BULAN_PUPUK),
+        "rata_panen_12bln": round(r12, 1),
+        "periode_rata_panen": rentang,
+        "musim_puncak": int(tgl.month in BULAN_PUNCAK),
     }
 
 
-def prediksi(tgl: date, curah_hujan=None, hujan_lag3=None, frekuensi_pupuk=None):
+def prediksi(tgl: date, curah_hujan=None, rata_panen_12bln=None, musim_puncak=None):
     form = isi_form(tgl)
     if curah_hujan is not None:
         form["curah_hujan"], form["sumber_curah_hujan"] = curah_hujan, "diisi pengguna"
-    if hujan_lag3 is not None:
-        form["hujan_lag3"], form["sumber_hujan_lag3"] = hujan_lag3, "diisi pengguna"
-    if frekuensi_pupuk is not None:
-        form["frekuensi_pupuk"] = frekuensi_pupuk
+    if rata_panen_12bln is not None:
+        form["rata_panen_12bln"], form["periode_rata_panen"] = rata_panen_12bln, "diisi pengguna"
+    if musim_puncak is not None:
+        form["musim_puncak"] = musim_puncak
 
-    b = tgl.month
-    nilai = {
-        "curah_hujan": form["curah_hujan"],
-        "hujan_lag3": form["hujan_lag3"],
-        "frekuensi_pupuk": form["frekuensi_pupuk"],
-        "sin_bulan": math.sin(2 * math.pi * b / 12),
-        "cos_bulan": math.cos(2 * math.pi * b / 12),
-        "bulan": b,
-        "kuartal": (b - 1) // 3 + 1,
-    }
-    x = pd.DataFrame([{f: nilai[f] for f in FITUR}])
+    x = pd.DataFrame([{f: form[f] for f in FITUR}])
     total_bulan = max(0.0, float(MODEL.predict(x)[0]))
     per_sesi = total_bulan / SESI_PER_BULAN
     return {
