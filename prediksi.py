@@ -5,7 +5,7 @@ Proyek Akhir: Teguh Al Azizul (2355301197) - Politeknik Caltex Riau
 Memuat model .pkl hasil notebook PA_TEGUH_PREDIKSI_PANEN_PARWOTO.ipynb (data 2018-2026):
 - model_prediksi_panen.pkl : Multiple Linear Regression (target: total panen per bulan)
     fitur: rata_panen_12bln, curah_hujan, musim_puncak
-- model_curah_hujan.pkl    : klimatologi curah hujan bulanan (CHIRPS, Petapahan Jaya)
+- model_curah_hujan.pkl    : rata-rata historis curah hujan per bulan (cadangan); prakiraan SARIMA ada di metadata
 - model_metadata.pkl       : fitur, metrik, curah hujan aktual & prakiraan, riwayat panen bulanan
 """
 import pickle
@@ -23,7 +23,7 @@ def _muat(nama):
 
 
 MODEL = _muat("model_prediksi_panen.pkl")
-MODEL_HUJAN = _muat("model_curah_hujan.pkl")      # pandas Series: bulan (1-12) -> mm
+MODEL_HUJAN = _muat("model_curah_hujan.pkl")      # pandas Series: bulan (1-12) -> mm (rata-rata historis)
 META = _muat("model_metadata.pkl")
 
 FITUR = list(META["fitur_input"])
